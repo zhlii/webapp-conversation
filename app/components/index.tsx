@@ -1,6 +1,6 @@
 'use client'
 import type { FC } from 'react'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import produce, { setAutoFreeze } from 'immer'
 import { useBoolean, useGetState } from 'ahooks'
@@ -9,29 +9,32 @@ import Toast from '@/app/components/base/toast'
 import Sidebar from '@/app/components/sidebar'
 import ConfigSence from '@/app/components/config-scence'
 import Header from '@/app/components/header'
-import { fetchAppParams, fetchChatList, fetchConversations, generationConversationName, sendChatMessage, updateFeedback } from '@/service'
-import type { ChatItem, ConversationItem, Feedbacktype, PromptConfig, VisionFile, VisionSettings } from '@/types/app'
+import { fetchAppInfo, fetchAppParams, fetchChatList, fetchConversations, generationConversationName, sendChatMessage, updateFeedback } from '@/service'
+import type { AppInfo, ChatItem, ConversationItem, Feedbacktype, PromptConfig, VisionFile, VisionSettings } from '@/types/app'
 import type { FileUpload } from '@/app/components/base/file-uploader-in-attachment/types'
 import { Resolution, TransferMethod, WorkflowRunningStatus } from '@/types/app'
 import Chat from '@/app/components/chat'
 import { setLocaleOnClient } from '@/i18n/client'
 import useBreakpoints, { MediaType } from '@/hooks/use-breakpoints'
 import Loading from '@/app/components/base/loading'
+import { setCurrentAppCode } from '@/service/app-context'
 import { replaceVarWithValues, userInputsFormToPromptVariables } from '@/utils/prompt'
 import AppUnavailable from '@/app/components/app-unavailable'
-import { API_KEY, APP_ID, APP_INFO, isShowPrompt, promptTemplate } from '@/config'
+import type { AppRuntimePublicConfig } from '@/types/app'
 import type { Annotation as AnnotationType } from '@/types/log'
 import { addFileInfos, sortAgentSorts } from '@/utils/tools'
 
 export interface IMainProps {
-  params: any
+  appConfig: AppRuntimePublicConfig
 }
 
-const Main: FC<IMainProps> = () => {
+const Main: FC<IMainProps> = ({ appConfig }) => {
   const { t } = useTranslation()
   const media = useBreakpoints()
   const isMobile = media === MediaType.mobile
-  const hasSetAppConfig = APP_ID && API_KEY
+  const isTablet = media === MediaType.tablet
+  const hasSetAppConfig = Boolean(appConfig.appId)
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
 
   /*
   * app info
@@ -49,10 +52,15 @@ const Main: FC<IMainProps> = () => {
     transfer_methods: [TransferMethod.local_file],
   })
   const [fileConfig, setFileConfig] = useState<FileUpload | undefined>()
+  const [siteInfo, setSiteInfo] = useState<AppInfo>(appConfig.info)
 
   useEffect(() => {
-    if (APP_INFO?.title) { document.title = `${APP_INFO.title} - Powered by Dify` }
-  }, [APP_INFO?.title])
+    if (siteInfo.title) { document.title = `${siteInfo.title} - Powered by Dify` }
+  }, [siteInfo.title])
+
+  useEffect(() => {
+    setCurrentAppCode(appConfig.code)
+  }, [appConfig.code])
 
   // onData change thought (the produce obj). https://github.com/immerjs/immer/issues/576
   useEffect(() => {
@@ -98,11 +106,37 @@ const Main: FC<IMainProps> = () => {
     return isChatStarted
   })()
 
+  /*
+  * chat info. chat is under conversation.
+  */
+  const [chatList, setChatList, getChatList] = useGetState<ChatItem[]>([])
+  const chatListDomRef = useRef<HTMLDivElement>(null)
+  const [isResponding, { setTrue: setRespondingTrue, setFalse: setRespondingFalse }] = useBoolean(false)
+
   const conversationName = currConversationInfo?.name || t('app.chat.newChatDefaultName') as string
   const conversationIntroduction = currConversationInfo?.introduction || ''
-  const suggestedQuestions = currConversationInfo?.suggested_questions || []
+  const suggestedQuestions = useMemo(() => currConversationInfo?.suggested_questions || [], [currConversationInfo?.suggested_questions])
+  const shouldShowOpeningStatement = Boolean(conversationIntroduction)
 
-  const handleConversationSwitch = () => {
+  const generateNewChatListWithOpenStatement = useCallback((introduction?: string, inputs?: Record<string, any> | null) => {
+    let calculatedIntroduction = introduction || conversationIntroduction || ''
+    const calculatedPromptVariables = inputs || currInputs || null
+    if (calculatedIntroduction && calculatedPromptVariables) { calculatedIntroduction = replaceVarWithValues(calculatedIntroduction, promptConfig?.prompt_variables || [], calculatedPromptVariables) }
+
+    const openStatement = {
+      id: `${Date.now()}`,
+      content: calculatedIntroduction,
+      isAnswer: true,
+      feedbackDisabled: true,
+      isOpeningStatement: shouldShowOpeningStatement,
+      suggestedQuestions,
+    }
+    if (calculatedIntroduction) { return [openStatement] }
+
+    return []
+  }, [conversationIntroduction, currInputs, promptConfig?.prompt_variables, shouldShowOpeningStatement, suggestedQuestions])
+
+  const handleConversationSwitch = useCallback(() => {
     if (!inited) { return }
 
     // update inputs of current conversation
@@ -152,8 +186,8 @@ const Main: FC<IMainProps> = () => {
     }
 
     if (isNewConversation && isChatStarted) { setChatList(generateNewChatListWithOpenStatement()) }
-  }
-  useEffect(handleConversationSwitch, [currConversationId, inited])
+  }, [conversationIdChangeBecauseOfNew, conversationList, currConversationId, generateNewChatListWithOpenStatement, inited, isChatStarted, isNewConversation, isResponding, newConversationInputs, setChatList, setCurrInputs, setExistConversationInfo, suggestedQuestions])
+  useEffect(handleConversationSwitch, [handleConversationSwitch])
 
   const handleConversationIdChange = (id: string) => {
     if (id === '-1') {
@@ -164,15 +198,10 @@ const Main: FC<IMainProps> = () => {
       setConversationIdChangeBecauseOfNew(false)
     }
     // trigger handleConversationSwitch
-    setCurrConversationId(id, APP_ID)
+    setCurrConversationId(id, appConfig.code)
     hideSidebar()
   }
 
-  /*
-  * chat info. chat is under conversation.
-  */
-  const [chatList, setChatList, getChatList] = useGetState<ChatItem[]>([])
-  const chatListDomRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // scroll to bottom with page-level scrolling
     if (chatListDomRef.current) {
@@ -201,34 +230,19 @@ const Main: FC<IMainProps> = () => {
     }))
   }
 
-  // sometime introduction is not applied to state
-  const generateNewChatListWithOpenStatement = (introduction?: string, inputs?: Record<string, any> | null) => {
-    let calculatedIntroduction = introduction || conversationIntroduction || ''
-    const calculatedPromptVariables = inputs || currInputs || null
-    if (calculatedIntroduction && calculatedPromptVariables) { calculatedIntroduction = replaceVarWithValues(calculatedIntroduction, promptConfig?.prompt_variables || [], calculatedPromptVariables) }
-
-    const openStatement = {
-      id: `${Date.now()}`,
-      content: calculatedIntroduction,
-      isAnswer: true,
-      feedbackDisabled: true,
-      isOpeningStatement: isShowPrompt,
-      suggestedQuestions,
-    }
-    if (calculatedIntroduction) { return [openStatement] }
-
-    return []
-  }
-
   // init
-  useEffect(() => {
+  const initApp = useCallback(() => {
     if (!hasSetAppConfig) {
       setAppUnavailable(true)
       return
     }
     (async () => {
       try {
-        const [conversationData, appParams] = await Promise.all([fetchConversations(), fetchAppParams()])
+        const [conversationData, appParams, remoteSiteInfo] = await Promise.all([
+          fetchConversations(),
+          fetchAppParams(),
+          fetchAppInfo().catch(() => null),
+        ])
         // handle current conversation id
         const { data: conversations, error } = conversationData as { data: ConversationItem[], error: string }
         if (error) {
@@ -236,13 +250,19 @@ const Main: FC<IMainProps> = () => {
           throw new Error(error)
           return
         }
-        const _conversationId = getConversationIdFromStorage(APP_ID)
+        if (remoteSiteInfo && typeof remoteSiteInfo === 'object') {
+          setSiteInfo({
+            ...appConfig.info,
+            ...remoteSiteInfo,
+          })
+        }
+        const _conversationId = getConversationIdFromStorage(appConfig.code)
         const currentConversation = conversations.find(item => item.id === _conversationId)
         const isNotNewConversation = !!currentConversation
 
         // fetch new conversation info
         const { user_input_form, opening_statement: introduction, file_upload, system_parameters, suggested_questions = [] }: any = appParams
-        setLocaleOnClient(APP_INFO.default_language, true)
+        setLocaleOnClient(appConfig.info.default_language, true)
         setNewConversationInfo({
           name: t('app.chat.newChatDefaultName'),
           introduction,
@@ -257,7 +277,7 @@ const Main: FC<IMainProps> = () => {
         }
         const prompt_variables = userInputsFormToPromptVariables(user_input_form)
         setPromptConfig({
-          prompt_template: promptTemplate,
+          prompt_template: introduction || '',
           prompt_variables,
         } as PromptConfig)
         const outerFileUploadEnabled = !!file_upload?.enabled
@@ -276,7 +296,7 @@ const Main: FC<IMainProps> = () => {
         })
         setConversationList(conversations as ConversationItem[])
 
-        if (isNotNewConversation) { setCurrConversationId(_conversationId, APP_ID, false) }
+        if (isNotNewConversation) { setCurrConversationId(_conversationId, appConfig.code, false) }
 
         setInited(true)
       }
@@ -290,10 +310,12 @@ const Main: FC<IMainProps> = () => {
         }
       }
     })()
-  }, [])
+  }, [appConfig.code, appConfig.info, getConversationIdFromStorage, hasSetAppConfig, setConversationList, setCurrConversationId, setExistConversationInfo, setNewConversationInfo, t])
 
-  const [isResponding, { setTrue: setRespondingTrue, setFalse: setRespondingFalse }] = useBoolean(false)
-  const [abortController, setAbortController] = useState<AbortController | null>(null)
+  useEffect(() => {
+    initApp()
+  }, [initApp])
+
   const { notify } = Toast
   const logError = (message: string) => {
     notify({ type: 'error', message })
@@ -306,8 +328,9 @@ const Main: FC<IMainProps> = () => {
 
     let emptyRequiredInput = false
     promptConfig.prompt_variables.forEach((item) => {
-      if (item.required && !currInputs[item.key])
+      if (item.required && !currInputs[item.key]) {
         emptyRequiredInput = true
+      }
     })
 
     if (emptyRequiredInput) {
@@ -317,12 +340,7 @@ const Main: FC<IMainProps> = () => {
     return true
   }
 
-  const [controlFocus, setControlFocus] = useState(0)
-  const [openingSuggestedQuestions, setOpeningSuggestedQuestions] = useState<string[]>([])
-  const [messageTaskId, setMessageTaskId] = useState('')
-  const [hasStopResponded, setHasStopResponded, getHasStopResponded] = useGetState(false)
-  const [isRespondingConIsCurrCon, setIsRespondingConCurrCon, getIsRespondingConIsCurrCon] = useGetState(true)
-  const [userQuery, setUserQuery] = useState('')
+  const [, setIsRespondingConCurrCon] = useGetState(true)
 
   const updateCurrentQA = ({
     responseItem,
@@ -361,6 +379,7 @@ const Main: FC<IMainProps> = () => {
       notify({ type: 'info', message: t('app.errorMessage.waitForResponse') })
       return
     }
+    const displayInputs = currInputs ? { ...currInputs } : null
     const toServerInputs: Record<string, any> = {}
     if (currInputs) {
       Object.keys(currInputs).forEach((key) => {
@@ -427,10 +446,7 @@ const Main: FC<IMainProps> = () => {
 
     setRespondingTrue()
     sendChatMessage(data, {
-      getAbortController: (abortController) => {
-        setAbortController(abortController)
-      },
-      onData: (message: string, isFirstMessage: boolean, { conversationId: newConversationId, messageId, taskId }: any) => {
+      onData: (message: string, isFirstMessage: boolean, { conversationId: newConversationId, messageId }: any) => {
         if (!isAgentMode) {
           responseItem.content = responseItem.content + message
         }
@@ -445,7 +461,6 @@ const Main: FC<IMainProps> = () => {
 
         if (isFirstMessage && newConversationId) { tempNewConversationId = newConversationId }
 
-        setMessageTaskId(taskId)
         // has switched to other conversation
         if (prevTempNewConversationId !== getCurrConversationId()) {
           setIsRespondingConCurrCon(false)
@@ -461,19 +476,30 @@ const Main: FC<IMainProps> = () => {
       async onCompleted(hasError?: boolean) {
         if (hasError) { return }
 
-        if (getConversationIdChangeBecauseOfNew()) {
-          const { data: allConversations }: any = await fetchConversations()
-          const newItem: any = await generationConversationName(allConversations[0].id)
+        let completedConversationId = tempNewConversationId
 
-          const newAllConversations = produce(allConversations, (draft: any) => {
-            draft[0].name = newItem.name
-          })
-          setConversationList(newAllConversations as any)
+        if (getConversationIdChangeBecauseOfNew()) {
+          const conversationsResponse = await fetchConversations() as { data?: ConversationItem[] }
+          const allConversations = conversationsResponse.data || []
+          const firstConversation = allConversations[0]
+
+          if (firstConversation) {
+            completedConversationId = completedConversationId || firstConversation.id
+            const newItem = await generationConversationName(firstConversation.id) as Partial<ConversationItem>
+
+            const newAllConversations = produce(allConversations, (draft) => {
+              draft[0].name = newItem.name || draft[0].name
+              draft[0].inputs = displayInputs
+              draft[0].introduction = conversationIntroduction
+              draft[0].suggested_questions = suggestedQuestions
+            })
+            setConversationList(newAllConversations)
+          }
         }
         setConversationIdChangeBecauseOfNew(false)
         resetNewConversationInputs()
         setChatNotStarted()
-        setCurrConversationId(tempNewConversationId, APP_ID, true)
+        setCurrConversationId(completedConversationId || prevTempNewConversationId, appConfig.code, true)
         setRespondingFalse()
       },
       onFile(file) {
@@ -572,8 +598,7 @@ const Main: FC<IMainProps> = () => {
           draft.splice(draft.findIndex(item => item.id === placeholderAnswerId), 1)
         }))
       },
-      onWorkflowStarted: ({ workflow_run_id, task_id }) => {
-        // taskIdRef.current = task_id
+      onWorkflowStarted: ({ workflow_run_id }) => {
         responseItem.workflow_run_id = workflow_run_id
         responseItem.workflowProcess = {
           status: WorkflowRunningStatus.Running,
@@ -637,30 +662,48 @@ const Main: FC<IMainProps> = () => {
   }
 
   const renderSidebar = () => {
-    if (!APP_ID || !APP_INFO || !promptConfig) { return null }
+    if (!appConfig.appId || !promptConfig) { return null }
     return (
       <Sidebar
+        title={siteInfo.title}
+        icon={siteInfo.icon}
+        iconType={siteInfo.icon_type}
+        iconBackground={siteInfo.icon_background}
+        iconUrl={siteInfo.icon_url}
         list={conversationList}
         onCurrentIdChange={handleConversationIdChange}
         currentId={currConversationId}
-        copyRight={APP_INFO.copyright || APP_INFO.title}
+        copyRight={siteInfo.copyright || siteInfo.title}
+        collapsed={isSidebarCollapsed}
+        isMobile={isMobile}
+        isTablet={isTablet}
+        onCollapseToggle={() => setIsSidebarCollapsed(value => !value)}
       />
     )
   }
 
-  if (appUnavailable) { return <AppUnavailable isUnknownReason={isUnknownReason} errMessage={!hasSetAppConfig ? 'Please set APP_ID and API_KEY in config/index.tsx' : ''} /> }
+  const sidebarExpandedWidth = isTablet ? 300 : 360
+  const desktopSidebarWidth = isSidebarCollapsed ? 96 : sidebarExpandedWidth
 
-  if (!APP_ID || !APP_INFO || !promptConfig) { return <Loading type='app' /> }
+  if (appUnavailable) { return <AppUnavailable isUnknownReason={isUnknownReason} errMessage={!hasSetAppConfig ? 'Please configure appId and apiKey in config/apps.yaml' : ''} /> }
+
+  if (!appConfig.appId || !promptConfig) { return <Loading type='app' /> }
 
   return (
     <div className='bg-gray-100'>
-      <Header
-        title={APP_INFO.title}
-        isMobile={isMobile}
-        onShowSideBar={showSidebar}
-        onCreateNewChat={() => handleConversationIdChange('-1')}
-      />
-      <div className="flex rounded-t-2xl bg-white overflow-hidden">
+      {isMobile && (
+        <Header
+          title={siteInfo.title}
+          icon={siteInfo.icon}
+          iconType={siteInfo.icon_type}
+          iconBackground={siteInfo.icon_background}
+          iconUrl={siteInfo.icon_url}
+          isMobile={isMobile}
+          onShowSideBar={showSidebar}
+          onCreateNewChat={() => handleConversationIdChange('-1')}
+        />
+      )}
+      <div className="flex bg-white overflow-hidden">
         {/* sidebar */}
         {!isMobile && renderSidebar()}
         {isMobile && isShowSidebar && (
@@ -671,12 +714,12 @@ const Main: FC<IMainProps> = () => {
           </div>
         )}
         {/* main */}
-        <div className='flex-grow flex flex-col h-[calc(100vh_-_3rem)] overflow-y-auto'>
+        <div className={isMobile ? 'flex min-w-0 flex-grow flex-col h-[calc(100vh_-_3rem)] overflow-y-auto' : 'flex min-w-0 flex-grow flex-col h-screen overflow-y-auto'}>
           <ConfigSence
             conversationName={conversationName}
             hasSetInputs={hasSetInputs}
-            isPublicVersion={isShowPrompt}
-            siteInfo={APP_INFO}
+            isPublicVersion={shouldShowOpeningStatement}
+            siteInfo={siteInfo}
             promptConfig={promptConfig}
             onStartChat={handleStartChat}
             canEditInputs={canEditInputs}
@@ -686,7 +729,7 @@ const Main: FC<IMainProps> = () => {
 
           {
             hasSetInputs && (
-              <div className='relative grow pc:w-[794px] max-w-full mobile:w-full pb-[180px] mx-auto mb-3.5' ref={chatListDomRef}>
+              <div className='relative grow pc:w-[794px] tablet:w-[794px] max-w-full mobile:w-full pb-[220px] mx-auto mb-3.5' ref={chatListDomRef}>
                 <Chat
                   chatList={chatList}
                   onSend={handleSend}
@@ -695,6 +738,8 @@ const Main: FC<IMainProps> = () => {
                   checkCanSend={checkCanSend}
                   visionConfig={visionConfig}
                   fileConfig={fileConfig}
+                  isMobile={isMobile}
+                  sidebarWidth={isMobile ? 0 : desktopSidebarWidth}
                 />
               </div>)
           }

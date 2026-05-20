@@ -1,15 +1,10 @@
-import type { FC } from 'react'
-import React from 'react'
+import { redirect } from 'next/navigation'
+import { getDefaultAppCode } from '@/lib/app-config'
 
-import type { IMainProps } from '@/app/components'
-import Main from '@/app/components'
+const AppPage = async () => {
+  const appCode = await getDefaultAppCode()
 
-const App: FC<IMainProps> = ({
-  params,
-}: any) => {
-  return (
-    <Main params={params} />
-  )
+  redirect(`/${appCode}`)
 }
 
-export default React.memo(App)
+export default AppPage

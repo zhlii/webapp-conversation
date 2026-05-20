@@ -14,6 +14,8 @@ const translation = {
     search: '搜索',
     send: '发送',
     lineBreak: '换行',
+    expandSidebar: '展开侧边栏',
+    collapseSidebar: '收起侧边栏',
     like: '赞同',
     dislike: '反对',
     ok: '好的',

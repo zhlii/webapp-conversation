@@ -46,6 +46,7 @@ export default combine(
       '**/build/**',
       '**/out/**',
       '**/.next/**',
+      'next-env.d.ts',
       '**/public/**',
       '**/*.json',
       'tailwind.config.js',

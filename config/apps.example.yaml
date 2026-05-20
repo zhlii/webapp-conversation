@@ -1,0 +1,13 @@
+defaultApp: demo
+apps:
+  - code: demo
+    appId: your-app-id
+    apiKey: your-app-api-key
+    apiBaseUrl: https://api.dify.ai/v1
+    info:
+      title: Chat APP
+      description: ''
+      copyright: ''
+      privacy_policy: ''
+      default_language: en
+      disable_session_same_site: false

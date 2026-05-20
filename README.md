@@ -2,33 +2,27 @@
 This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
 
 ## Config App
-Create a file named `.env.local` in the current directory and copy the contents from `.env.example`. Setting the following content:
+Copy `config/apps.example.yaml` to `config/apps.yaml`, then update it with one or more runtime app entries:
 ```
-# APP ID: This is the unique identifier for your app. You can find it in the app's detail page URL. 
-# For example, in the URL `https://cloud.dify.ai/app/xxx/workflow`, the value `xxx` is your APP ID.
-NEXT_PUBLIC_APP_ID=
-
-# APP API Key: This is the key used to authenticate your app's API requests. 
-# You can generate it on the app's "API Access" page by clicking the "API Key" button in the top-right corner.
-NEXT_PUBLIC_APP_KEY=
-
-# APP URL: This is the API's base URL. If you're using the Dify cloud service, set it to: https://api.dify.ai/v1.
-NEXT_PUBLIC_API_URL=
+defaultApp: demo
+apps:
+  - code: demo
+    appId: your-app-id
+    apiKey: your-app-api-key
+    apiBaseUrl: https://api.dify.ai/v1
+    info:
+      title: Chat APP
+      description: ''
+      copyright: ''
+      privacy_policy: ''
+      default_language: en
+      disable_session_same_site: false
 ```
 
-Config more in `config/index.ts` file:   
-```js
-export const APP_INFO: AppInfo = {
-  title: 'Chat APP',
-  description: '',
-  copyright: '',
-  privacy_policy: '',
-  default_language: 'zh-Hans'
-}
-
-export const isShowPrompt = true
-export const promptTemplate = ''
-```
+- `defaultApp` controls where `/` redirects.
+- Each configured app is available under `/<code>`, for example `/demo`.
+- `apiKey` stays on the server; keep `config/apps.yaml` untracked and inject real values locally or at deploy time.
+- Valid `code` values must be a single safe path segment such as `demo-app`; reserved values like `api` and `_next` are rejected.
 
 ## Getting Started
 First, install dependencies:

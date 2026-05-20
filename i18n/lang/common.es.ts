@@ -14,6 +14,8 @@ const translation = {
     search: 'Buscar',
     send: 'Enviar',
     lineBreak: 'Salto de línea',
+    expandSidebar: 'Expandir barra lateral',
+    collapseSidebar: 'Contraer barra lateral',
     like: 'Me gusta',
     dislike: 'No me gusta',
     ok: 'OK',

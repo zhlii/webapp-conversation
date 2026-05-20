@@ -2,8 +2,19 @@ import { API_PREFIX } from '@/config'
 import Toast from '@/app/components/base/toast'
 import type { AnnotationReply, MessageEnd, MessageReplace, ThoughtItem } from '@/app/components/chat/type'
 import type { VisionFile } from '@/types/app'
+import { getCurrentAppCode } from './app-context'
 
 const TIME_OUT = 100000
+
+const appendAppCode = (url: string) => {
+  const appCode = getCurrentAppCode()
+  if (!appCode) {
+    return url
+  }
+
+  const separator = url.includes('?') ? '&' : '?'
+  return `${url}${separator}appCode=${encodeURIComponent(appCode)}`
+}
 
 const ContentType = {
   json: 'application/json',
@@ -174,7 +185,7 @@ const handleStream = (
             try {
               bufferObj = JSON.parse(message.substring(6)) as Record<string, any>// remove data: and parse as json
             }
-            catch (e) {
+            catch {
               // mute handle message cut off
               onData('', isFirstMessage, {
                 conversationId: bufferObj?.conversation_id,
@@ -251,7 +262,7 @@ const baseFetch = (url: string, fetchOptions: any, { needAllResponseContent }: I
 
   const urlPrefix = API_PREFIX
 
-  let urlWithPrefix = `${urlPrefix}${url.startsWith('/') ? url : `/${url}`}`
+  let urlWithPrefix = appendAppCode(`${urlPrefix}${url.startsWith('/') ? url : `/${url}`}`)
 
   const { method, params, body } = options
   // handle query
@@ -326,7 +337,7 @@ const baseFetch = (url: string, fetchOptions: any, { needAllResponseContent }: I
 
 export const upload = (fetchOptions: any): Promise<any> => {
   const urlPrefix = API_PREFIX
-  const urlWithPrefix = `${urlPrefix}/file-upload`
+  const urlWithPrefix = appendAppCode(`${urlPrefix}/file-upload`)
   const defaultOptions = {
     method: 'POST',
     url: `${urlWithPrefix}`,
@@ -375,7 +386,7 @@ export const ssePost = (
   }, fetchOptions)
 
   const urlPrefix = API_PREFIX
-  const urlWithPrefix = `${urlPrefix}${url.startsWith('/') ? url : `/${url}`}`
+  const urlWithPrefix = appendAppCode(`${urlPrefix}${url.startsWith('/') ? url : `/${url}`}`)
 
   const { body } = options
   if (body) { options.body = JSON.stringify(body) }

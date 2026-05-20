@@ -1,15 +1,16 @@
 import type { NextRequest } from 'next/server'
-import { client, getInfo } from '@/app/api/utils/common'
+import { NextResponse } from 'next/server'
+import { getErrorMessage, getErrorStatus, getInfo } from '@/app/api/utils/common'
 
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData()
-    const { user } = getInfo(request)
+    const { client, user } = await getInfo(request)
     formData.append('user', user)
     const res = await client.fileUpload(formData)
-    return new Response(res.data.id as any)
+    return new Response(String(res.data.id))
   }
-  catch (e: any) {
-    return new Response(e.message)
+  catch (error) {
+    return NextResponse.json({ message: getErrorMessage(error) }, { status: getErrorStatus(error) })
   }
 }

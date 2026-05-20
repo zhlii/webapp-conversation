@@ -14,6 +14,8 @@ const translation = {
     search: 'Tìm kiếm',
     send: 'Gửi',
     lineBreak: 'Xuống dòng',
+    expandSidebar: 'Mở rộng thanh bên',
+    collapseSidebar: 'Thu gọn thanh bên',
     like: 'thích',
     dislike: 'không thích',
     ok: 'OK',

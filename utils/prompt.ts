@@ -1,12 +1,13 @@
 import type { PromptVariable, UserInputFormItem } from '@/types/app'
 
 export function replaceVarWithValues(str: string, promptVariables: PromptVariable[], inputs: Record<string, any>) {
-  return str.replace(/\{\{([^}]+)\}\}/g, (match, key) => {
-    const name = inputs[key]
-    if (name) { return name }
+  return str.replace(/\{\{([^}]+)\}\}/g, (match, key: string) => {
+    const normalizedKey = key.trim()
+    const value = inputs[normalizedKey]
+    if (value !== undefined && value !== null && value !== '') { return String(value) }
 
-    const valueObj: PromptVariable | undefined = promptVariables.find(v => v.key === key)
-    return valueObj ? `{{${valueObj.key}}}` : match
+    const valueObj: PromptVariable | undefined = promptVariables.find(v => v.key === normalizedKey)
+    return valueObj ? '' : match
   })
 }
 

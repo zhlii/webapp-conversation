@@ -7,12 +7,20 @@ import {
 import AppIcon from '@/app/components/base/app-icon'
 export interface IHeaderProps {
   title: string
+  icon?: string
+  iconType?: 'emoji' | 'image'
+  iconBackground?: string
+  iconUrl?: string
   isMobile?: boolean
   onShowSideBar?: () => void
   onCreateNewChat?: () => void
 }
 const Header: FC<IHeaderProps> = ({
   title,
+  icon,
+  iconType,
+  iconBackground,
+  iconUrl,
   isMobile,
   onShowSideBar,
   onCreateNewChat,
@@ -30,7 +38,7 @@ const Header: FC<IHeaderProps> = ({
         )
         : <div></div>}
       <div className='flex items-center space-x-2'>
-        <AppIcon size="small" />
+        <AppIcon size="small" icon={icon} iconType={iconType} background={iconBackground} imageUrl={iconUrl} />
         <div className=" text-sm text-gray-800 font-bold">{title}</div>
       </div>
       {isMobile

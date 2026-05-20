@@ -113,6 +113,24 @@ export interface AppInfo {
   copyright?: string
   privacy_policy?: string
   disable_session_same_site?: boolean
+  icon?: string
+  icon_background?: string
+  icon_type?: 'emoji' | 'image'
+  icon_url?: string
+}
+
+export interface AppRuntimeConfig {
+  code: string
+  appId: string
+  apiBaseUrl: string
+  apiKey: string
+  info: AppInfo
+}
+
+export interface AppRuntimePublicConfig {
+  code: string
+  appId: string
+  info: AppInfo
 }
 
 export enum Resolution {

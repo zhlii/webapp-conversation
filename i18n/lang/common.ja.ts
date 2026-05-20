@@ -14,6 +14,8 @@ const translation = {
     search: '検索',
     send: '送信',
     lineBreak: '改行',
+    expandSidebar: 'サイドバーを展開',
+    collapseSidebar: 'サイドバーを折りたたむ',
     like: 'いいね',
     dislike: 'よくないね',
     ok: 'OK',

@@ -1,24 +1,57 @@
 import type { NextRequest } from 'next/server'
 import { ChatClient } from 'dify-client'
 import { v4 } from 'uuid'
-import { API_KEY, API_URL, APP_ID, APP_INFO } from '@/config'
+import { AppConfigError, getAppConfigByCode, getAppRegistryMode, getDefaultAppConfig } from '@/lib/app-config'
 
-const userPrefix = `user_${APP_ID}:`
+export const getInfo = async (request: NextRequest) => {
+  const { searchParams } = new URL(request.url)
+  const requestedAppCode = searchParams.get('appCode')
+  const { isMultiApp } = await getAppRegistryMode()
 
-export const getInfo = (request: NextRequest) => {
+  if (!requestedAppCode && isMultiApp) {
+    throw new AppConfigError('Missing appCode query parameter', 400)
+  }
+
+  const appConfig = requestedAppCode
+    ? await getAppConfigByCode(requestedAppCode)
+    : await getDefaultAppConfig()
+
+  if (!appConfig) {
+    throw new AppConfigError(`Unknown appCode \"${requestedAppCode}\"`, 404)
+  }
+
   const sessionId = request.cookies.get('session_id')?.value || v4()
-  const user = userPrefix + sessionId
+  const user = `user_${appConfig.appId}:${sessionId}`
+
   return {
+    appCode: appConfig.code,
+    appConfig,
+    client: new ChatClient(appConfig.apiKey, appConfig.apiBaseUrl || undefined),
     sessionId,
     user,
   }
 }
 
-export const setSession = (sessionId: string) => {
-  if (APP_INFO.disable_session_same_site)
-  { return { 'Set-Cookie': `session_id=${sessionId}; SameSite=None; Secure` } }
+export const setSession = (sessionId: string, disableSessionSameSite = false) => {
+  if (disableSessionSameSite) {
+    return { 'Set-Cookie': `session_id=${sessionId}; Path=/; HttpOnly; SameSite=None; Secure` }
+  }
 
-  return { 'Set-Cookie': `session_id=${sessionId}` }
+  return { 'Set-Cookie': `session_id=${sessionId}; Path=/; HttpOnly; SameSite=Lax` }
 }
 
-export const client = new ChatClient(API_KEY, API_URL || undefined)
+export const getErrorMessage = (error: unknown) => {
+  if (error instanceof Error) {
+    return error.message
+  }
+
+  return 'Unknown server error'
+}
+
+export const getErrorStatus = (error: unknown) => {
+  if (error instanceof AppConfigError) {
+    return error.status
+  }
+
+  return 500
+}
